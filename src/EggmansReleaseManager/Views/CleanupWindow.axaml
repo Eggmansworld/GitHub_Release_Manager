@@ -1,0 +1,76 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:EggmansReleaseManager.ViewModels"
+        x:Class="EggmansReleaseManager.Views.CleanupWindow"
+        x:DataType="vm:CleanupViewModel"
+        Title="Archive Cleanup"
+        Width="1180" Height="760" MinWidth="900" MinHeight="520"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        ExtendClientAreaToDecorationsHint="True"
+        ExtendClientAreaChromeHints="NoChrome"
+        ExtendClientAreaTitleBarHeightHint="-1">
+  <Border BorderBrush="{DynamicResource FrameHiBrush}" BorderThickness="1">
+    <DockPanel>
+      <Border DockPanel.Dock="Top" Name="TitleDrag" Background="{DynamicResource SelBgBrush}" Padding="10,4">
+        <TextBlock Foreground="{DynamicResource SelFgBrush}" FontWeight="Bold">
+          <Run Text="▓▒░ ARCHiVE CLEANUP :: " /><Run Text="{Binding Context}" /><Run Text=" ░▒▓" />
+        </TextBlock>
+      </Border>
+
+      <!-- bottom: mode + buttons -->
+      <Grid DockPanel.Dock="Bottom" ColumnDefinitions="Auto,*,Auto,Auto" Margin="14,6,14,12">
+        <StackPanel Orientation="Horizontal" Spacing="18" VerticalAlignment="Center">
+          <RadioButton GroupName="mode" Content="RECYCLE BIN (undo-able)" IsChecked="{Binding Recycle}" />
+          <RadioButton GroupName="mode" Content="MOVE TO owner_repo\_filtered\" IsChecked="{Binding Move}" />
+        </StackPanel>
+        <TextBlock Grid.Column="1" Text="{Binding Summary}" Classes="hi" Margin="18,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+        <Button Grid.Column="2" Classes="danger" Content="CLEAN UP" Click="OnOk" Margin="0,0,8,0" MinWidth="120" />
+        <Button Grid.Column="3" Content="LEAVE IT" Click="OnCancel" MinWidth="100" />
+      </Grid>
+
+      <StackPanel DockPanel.Dock="Top" Margin="14,10,14,0" Spacing="6">
+        <Border BorderBrush="{DynamicResource WarnBrush}" BorderThickness="1" Padding="10,6">
+          <TextBlock Classes="warn" TextWrapping="Wrap"
+                     Text="!! WARNiNG :: the ticked items below will be REMOVED from your archive and the repo DB. RECYCLE BIN lets you restore them from the Windows Recycle Bin; MOVE keeps them in owner_repo\_filtered\. Releases past the limit will NOT be downloaded again unless you raise the limit. Snapshots are never touched." />
+        </Border>
+        <WrapPanel>
+          <CheckBox Content="{Binding OldLabel}" IsChecked="{Binding IncludeOld}" IsEnabled="{Binding HasOld}" Margin="0,0,28,0"
+                    ToolTip.Tip="Whole release folders that are older than the newest N releases you chose to keep" />
+          <CheckBox Content="{Binding FilteredLabel}" IsChecked="{Binding IncludeFiltered}" IsEnabled="{Binding HasFiltered}" Margin="0,0,28,0"
+                    ToolTip.Tip="Files your platform / pattern / source rules now skip" />
+          <CheckBox Content="{Binding UntrackedLabel}" IsChecked="{Binding IncludeUntracked}" IsEnabled="{Binding HasUntracked}"
+                    ToolTip.Tip="Files in repo folders that the repo DB doesn't know about. These could be files you put there yourself, so they're off by default." />
+        </WrapPanel>
+        <TextBlock Text="{Binding WarningsText}" Classes="accent2" TextWrapping="Wrap" IsVisible="{Binding HasWarnings}" />
+      </StackPanel>
+
+      <HeaderedContentControl Theme="{StaticResource RetroPanel}" Header="FOUND" Margin="14,6,14,0" Padding="6,10,6,4">
+        <DockPanel>
+          <Grid DockPanel.Dock="Top" ColumnDefinitions="34,60,220,170,*,90,230" Margin="4,0,0,4">
+            <TextBlock Grid.Column="1" Text="KiND" Classes="accent" />
+            <TextBlock Grid.Column="2" Text="REPOSiTORY" Classes="accent" />
+            <TextBlock Grid.Column="3" Text="RELEASE" Classes="accent" />
+            <TextBlock Grid.Column="4" Text="WHAT" Classes="accent" />
+            <TextBlock Grid.Column="5" Text="SiZE" Classes="accent" TextAlignment="Right" Margin="0,0,10,0" />
+            <TextBlock Grid.Column="6" Text="WHY" Classes="accent" />
+          </Grid>
+          <ListBox ItemsSource="{Binding Rows}">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:CleanupRow">
+                <Grid ColumnDefinitions="34,60,220,170,*,90,230">
+                  <CheckBox IsChecked="{Binding IsSelected}" />
+                  <TextBlock Grid.Column="1" Text="{Binding Kind}" FontWeight="Bold" Classes="warn" Classes.err="{Binding IsOld}" Classes.dim="{Binding IsUntracked}" VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="2" Text="{Binding Repo}" Classes="dim" TextTrimming="CharacterEllipsis" Margin="0,0,8,0" VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="3" Text="{Binding Tag}" Classes="hi" TextTrimming="CharacterEllipsis" Margin="0,0,8,0" VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="4" Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="5" Text="{Binding Size}" TextAlignment="Right" Margin="0,0,10,0" VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="6" Text="{Binding Reason}" Classes="accent2" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                </Grid>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </DockPanel>
+      </HeaderedContentControl>
+    </DockPanel>
+  </Border>
+</Window>

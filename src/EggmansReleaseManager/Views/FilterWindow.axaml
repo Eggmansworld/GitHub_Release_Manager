@@ -52,7 +52,7 @@
               </StackPanel>
               <TextBlock IsVisible="{Binding IsRepoScope}" Classes="accent2" TextWrapping="Wrap" Text="{Binding InheritedSummary}" />
               <TextBlock IsVisible="{Binding IsRepoScope}" Classes="dim" TextWrapping="Wrap"
-                         Text="Without custom rules a repo just follows the GLOBAL rules. Untick 'also apply GLOBAL' to give a repo its own rules only (e.g. keep linux builds for one repo)." />
+                         Text="Without custom rules a repo just follows the GLOBAL rules. Ticking 'custom rules' starts from a copy of GLOBAL with GLOBAL switched off, so this repo's rules stand alone - tick 'also apply GLOBAL' to stack both instead." />
 
               <StackPanel Spacing="8" IsEnabled="{Binding EditorEnabled}">
                 <TextBlock Classes="accent" Text="SKiP ASSETS DETECTED AS ── (detected from the filename; GitHub has no platform field)" />
@@ -76,16 +76,16 @@
 
                 <TextBlock Classes="accent" Text="ALSO GET ── GitHub's auto-made archives (not uploaded assets, so the rules above don't touch them)" />
                 <WrapPanel>
-                  <CheckBox Content="Source code (.zip)" IsChecked="{Binding SourceZip}" IsThreeState="{Binding IsRepoScope}" Margin="0,0,24,0"
+                  <CheckBox Content="Source code (.zip)" IsChecked="{Binding SourceZip}" IsThreeState="{Binding SourceThreeState}" Margin="0,0,24,0"
                             ToolTip.Tip="Saved as &lt;repo&gt;-&lt;tag&gt;_source.zip in each release folder" />
-                  <CheckBox Content="Source code (.tar.gz)" IsChecked="{Binding SourceTarGz}" IsThreeState="{Binding IsRepoScope}" Margin="0,0,24,0"
+                  <CheckBox Content="Source code (.tar.gz)" IsChecked="{Binding SourceTarGz}" IsThreeState="{Binding SourceThreeState}" Margin="0,0,24,0"
                             ToolTip.Tip="Saved as &lt;repo&gt;-&lt;tag&gt;_source.tar.gz in each release folder" />
                   <CheckBox Content="snapshot default branch on new commits (Code &gt; Download ZIP)" IsChecked="{Binding Snapshot}" IsVisible="{Binding IsRepoScope}"
                             ToolTip.Tip="Saved in _snapshots\YYYY-MM-DD_hh-mm-ss\. Repos with no releases always get this." />
                 </WrapPanel>
                 <StackPanel Orientation="Horizontal" Spacing="18">
                   <TextBlock Classes="accent" Text="RELEASE LiMiT ──" VerticalAlignment="Center" />
-                  <RadioButton GroupName="limit" Content="follow GLOBAL" IsChecked="{Binding LimitFollow}" IsVisible="{Binding IsRepoScope}" VerticalAlignment="Center" />
+                  <RadioButton GroupName="limit" Content="follow GLOBAL" IsChecked="{Binding LimitFollow}" IsVisible="{Binding IsRepoScope}" IsEnabled="{Binding CanFollowGlobal}" VerticalAlignment="Center" />
                   <RadioButton GroupName="limit" Content="ALL releases" IsChecked="{Binding LimitAll}" VerticalAlignment="Center" />
                   <StackPanel Orientation="Horizontal" Spacing="8">
                     <RadioButton GroupName="limit" Content="newest" IsChecked="{Binding LimitCustom}" VerticalAlignment="Center" />
@@ -95,7 +95,7 @@
                   </StackPanel>
                 </StackPanel>
                 <TextBlock Classes="dim" TextWrapping="Wrap"
-                           Text="Counted newest to oldest by publish date. Older releases already in your archive are left alone - they just stop being checked. A limit also means fewer API calls." />
+                           Text="Counted newest to oldest by publish date. After you save, the archive cleanup offers to send older releases already in your archive to the Recycle Bin. A limit also means fewer API calls." />
                 <TextBlock Classes="dim" TextWrapping="Wrap"
                            Text="Source archives are added for every release inside the limit (past ones too, on the next update). [·] = follow GLOBAL. Repos with no releases always get a default-branch snapshot in _snapshots\YYYY-MM-DD_hh-mm-ss\, but only when it has new commits." />
 

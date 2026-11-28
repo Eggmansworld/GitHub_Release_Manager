@@ -51,7 +51,8 @@
             <MenuItem Header="_TOOLS">
               <MenuItem Header="Filter Control..." Command="{Binding OpenFiltersCommand}" InputGesture="F3" />
               <MenuItem Header="Filters For Selected Repo..." Command="{Binding OpenRepoFiltersCommand}" />
-              <MenuItem Header="Clean Up Filtered Files..." Command="{Binding CleanupFilteredCommand}" />
+              <MenuItem Header="Clean Up Archive (All Repos)..." Command="{Binding CleanupArchiveCommand}" />
+              <MenuItem Header="Clean Up Selected Repo..." Command="{Binding CleanupRepoCommand}" />
               <MenuItem Header="Top Uploaders (site wkup)..." Command="{Binding TopUploadersCommand}" InputGesture="F4" />
               <MenuItem Header="Clear Race Board" Command="{Binding ClearRacesCommand}" />
               <Separator />
@@ -205,6 +206,7 @@
                   <MenuItem Header="Force Hash Rescan" Command="{Binding HashRescanCommand}" />
                   <MenuItem Header="Generate DAT File" Command="{Binding GenerateDatCommand}" />
                   <MenuItem Header="Generate PDF Summary" Command="{Binding GeneratePdfCommand}" />
+                  <MenuItem Header="Clean Up This Repo (old releases, skipped files)..." Command="{Binding CleanupRepoCommand}" />
                   <MenuItem Header="Cleanup Orphans" Command="{Binding CleanupOrphansCommand}" />
                   <MenuItem Header="Scan Local Files (Rebuild Metadata)" Command="{Binding ScanLocalCommand}" />
                   <Separator />

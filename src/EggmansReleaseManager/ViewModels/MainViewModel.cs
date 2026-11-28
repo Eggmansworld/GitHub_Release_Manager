@@ -91,6 +91,7 @@ public sealed partial class MainViewModel : ObservableObject
     private const string Bot = "<EggBot> ";
     private bool _hungUp;
     private int _downloadedThisRun;
+    private readonly List<string> _overLimitRepos = [];
 
     private sealed class RunState
     {
@@ -580,6 +581,7 @@ public sealed partial class MainViewModel : ObservableObject
         IsPaused = false;
         var summary = new List<string>();
         _downloadedThisRun = 0;
+        _overLimitRepos.Clear();
         if (batch) AddLog($"Starting batch update for {repos.Count} repos...");
 
         try
@@ -605,6 +607,14 @@ public sealed partial class MainViewModel : ObservableObject
             RefreshRepos();
         }
         if (_downloadedThisRun > 0 && _cfg.SoundEffects) ModemSound.Play(ModemSound.ZmodemBeep());
+
+        // releases past the limit still sitting in the archive -> offer to clean them up (never silently)
+        if (_overLimitRepos.Count > 0 && !_stopRequested)
+        {
+            var over = _overLimitRepos.Distinct().ToList();
+            if (auto) AddLog($"{over.Count} repo(s) have releases past their limit - TOOLS > Clean Up Archive to remove them.", LogKind.Warn);
+            else await RunArchiveCleanup(over, over.Count == 1 ? over[0] : $"{over.Count} REPOS OVER THEIR LiMiT", quietIfNothing: true);
+        }
 
         if (batch && !_stopRequested)
         {
@@ -656,7 +666,18 @@ public sealed partial class MainViewModel : ObservableObject
         var filter = AssetFilter.For(_cfg.Filters, repo);
         var hasReleases = releases.Any(r => !r.Draft);
         var published = releases.Count(r => !r.Draft);
+        var fetchedReleases = releases;
         releases = AssetFilter.ApplyReleaseLimit(releases, filter.ReleaseLimit);
+        if (filter.ReleaseLimit is { } limNow)
+        {
+            var over = ArchiveCleanup.FindOverLimit(repo, info, root, fetchedReleases, limNow);
+            if (over.Count > 0)
+            {
+                _overLimitRepos.Add(repo);
+                AddLog($"{Bot}[OVERLiMiT] {repo} :: {over.Count} release(s) older than the newest {limNow} still in the archive " +
+                       $"({Zipscript.Compact(over.Sum(o => o.Size))}) :: cleanup offered when the update finishes", LogKind.Bot);
+            }
+        }
         if (filter.ReleaseLimit is { } lim && published > releases.Count)
             AddLog($"{repo}: release limit - archiving the newest {lim} release(s), older ones are left alone", LogKind.Info);
         var skip = SkipExisting;
@@ -1172,65 +1193,113 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private Task CleanupFiltered() => CleanupFilteredFiles(afterSave: false);
+    private Task CleanupArchive() => RunArchiveCleanup(_db.Repos.Keys.OrderBy(k => k, StringComparer.OrdinalIgnoreCase).ToList(), "ALL REPOS", quietIfNothing: false);
 
-    /// <summary>Offer to remove files already on disk that the current filter rules would now skip.</summary>
-    private async Task CleanupFilteredFiles(bool afterSave)
+    [RelayCommand]
+    private async Task CleanupRepo()
+    {
+        var key = CurrentRepoKey();
+        if (key is null || !_db.Repos.ContainsKey(key)) { await _ui.ShowMessage("NO REPO", "Select a tracked repo first."); return; }
+        await RunArchiveCleanup([key], key, quietIfNothing: false);
+    }
+
+    /// <summary>After filter rules are saved: check every repo against the new rules.</summary>
+    private Task CleanupFilteredFiles(bool afterSave) =>
+        RunArchiveCleanup(_db.Repos.Keys.OrderBy(k => k, StringComparer.OrdinalIgnoreCase).ToList(), "FiLTER RULES CHANGED", quietIfNothing: afterSave);
+
+    /// <summary>
+    /// Finds releases past the release limit, files the filters skip and untracked files in the given repos,
+    /// shows them in the cleanup window, then (after a final confirm) recycles or moves what the user ticked.
+    /// </summary>
+    private async Task RunArchiveCleanup(List<string> repos, string context, bool quietIfNothing)
     {
         var root = RootFolder.Trim();
         if (root.Length == 0 || !Directory.Exists(root))
         {
-            if (!afterSave) await _ui.ShowMessage("ERROR", "Set an existing root download folder first.", MsgKind.Error);
+            if (!quietIfNothing) await _ui.ShowMessage("ERROR", "Set an existing root download folder first.", MsgKind.Error);
             return;
         }
         if (IsBusy)
         {
-            if (!afterSave) await EnsureIdle();
-            else AddLog("Skipped the filtered-file check (busy) - run Tools > Clean Up Filtered Files later.", LogKind.Warn);
+            if (!quietIfNothing) await EnsureIdle();
+            else AddLog("Skipped the archive cleanup check (busy) - run TOOLS > Clean Up Archive later.", LogKind.Warn);
             return;
         }
 
-        var repos = _db.Repos.Keys.ToList();
         var filters = _cfg.Filters;
-        var found = await Busy("CHECKiNG LOCAL FiLES AGAiNST FiLTERS...",
-            (_, ct) => RepoMaintenance.FindFilteredLocal(repos, filters, root, ct));
-        if (found is null) return;
-        if (found.Count == 0)
-        {
-            if (!afterSave) await _ui.ShowMessage("FILTER CLEANUP", "No local files match the current skip rules.", MsgKind.Ok);
-            else AddLog("No existing local files match the new skip rules.", LogKind.Ok);
-            return;
-        }
-
-        var total = found.Sum(f => f.Size);
-        var perRepo = string.Join("\n", found.GroupBy(f => f.Repo)
-            .Select(g => $"  {g.Key}: {g.Count()} file(s), {Fmt.Bytes(g.Sum(f => f.Size))}"));
-        var sample = string.Join("\n", found.Take(10).Select(f => $"  {Path.GetFileName(f.Path)}  ({f.Reason})"));
-        if (found.Count > 10) sample += $"\n  ... and {found.Count - 10} more";
-        var msg = $"{found.Count} file(s) already in your archive ({Fmt.Bytes(total)}) match the skip rules:\n\n" +
-                  $"{perRepo}\n\n{sample}\n\n" +
-                  "Clean them up? They'll also be removed from the repo DB, and tag folders\n" +
-                  "left with only release notes are removed.\n\n" +
-                  "RECYCLE BIN = undo-able from the bin · MOVE = kept in owner_repo\\_filtered\\";
-        var pick = await _ui.Choose("CLEAN UP FILTERED FILES?", msg, "RECYCLE BIN", "MOVE TO _filtered", "LEAVE THEM");
-        if (pick is not (0 or 1))
-        {
-            AddLog($"Filter cleanup skipped - {found.Count} matching local file(s) left in place.", LogKind.Warn);
-            return;
-        }
-
-        var mode = pick == 0 ? RepoMaintenance.CleanupMode.RecycleBin : RepoMaintenance.CleanupMode.MoveToFiltered;
+        var token = _cfg.GithubToken;
         var db = _db;
+        var scan = await Busy("CHECKiNG ARCHiVE AGAiNST YOUR RULES...", (p, ct) =>
+        {
+            var items = new List<CleanupItem>();
+            var warnings = new List<string>();
+            foreach (var repo in repos)
+            {
+                ct.ThrowIfCancellationRequested();
+                if (!db.Repos.TryGetValue(repo, out var info)) continue;
+                p.Report(repo);
+                var over = new List<CleanupItem>();
+                if (AssetFilter.For(filters, repo).ReleaseLimit is { } limit)
+                {
+                    try
+                    {
+                        var fetched = GitHubApi.GetAllReleasesAsync(repo, token, ct, AssetFilter.PagesFor(limit)).GetAwaiter().GetResult();
+                        over = ArchiveCleanup.FindOverLimit(repo, info, root, fetched, limit, warnings);
+                    }
+                    catch (OperationCanceledException) { throw; }
+                    catch (Exception ex) { warnings.Add($"{repo}: release limit not checked - {ex.Message}"); }
+                }
+                var skip = new HashSet<string>(over.Where(o => !o.DbOnly).Select(o => o.Path), StringComparer.OrdinalIgnoreCase);
+                var filtered = ArchiveCleanup.FindFiltered(repo, filters, root, skip, ct);
+                foreach (var f in filtered) skip.Add(AppPaths.Normalize(f.Path));
+                var untracked = ArchiveCleanup.FindUntracked(repo, info, root, skip);
+                items.AddRange(over);
+                items.AddRange(filtered);
+                items.AddRange(untracked);
+            }
+            return new CleanupScan(items, warnings);
+        });
+        if (scan is null) return;
+        foreach (var w in scan.Warnings) AddLog("Warning: " + w, LogKind.Warn);
+
+        if (scan.Items.Count == 0)
+        {
+            if (quietIfNothing) AddLog($"Archive check ({context}): nothing to clean up.", LogKind.Ok);
+            else await _ui.ShowMessage("ARCHiVE CLEANUP", "Nothing to clean up - everything in the archive fits your rules." +
+                                                          (scan.Warnings.Count > 0 ? "\n\n" + string.Join("\n", scan.Warnings) : ""), MsgKind.Ok);
+            return;
+        }
+
+        var vm = new CleanupViewModel(context, scan.Items, scan.Warnings);
+        if (!await _ui.ShowCleanup(vm) || vm.Selected.Count == 0)
+        {
+            AddLog($"Archive cleanup ({context}) skipped - {scan.Items.Count} item(s) left in place.", LogKind.Warn);
+            return;
+        }
+
+        var selected = vm.Selected;
+        var mode = vm.Mode;
+        var where = mode == RepoMaintenance.CleanupMode.RecycleBin ? "to the Recycle Bin" : "to owner_repo\\_filtered\\";
+        var releases = selected.Count(i => i.IsFolder);
+        if (!await _ui.Confirm("LAST CHANCE",
+                $"Remove {releases} old release(s) and {selected.Count - releases} file(s)\n" +
+                $"({vm.SelectedFiles:N0} file(s) on disk, {Fmt.BytesOrZero(vm.SelectedBytes)}) {where}?\n\n" +
+                "They'll also be dropped from the repo DB." +
+                (mode == RepoMaintenance.CleanupMode.RecycleBin
+                    ? "\n\nIf the Recycle Bin is too small for something, Windows will ask\nbefore deleting it permanently - say No to keep it."
+                    : ""))) return;
+
         var res = await Busy(mode == RepoMaintenance.CleanupMode.RecycleBin ? "RECYCLiNG..." : "MOViNG...",
-            (_, _) => RepoMaintenance.CleanupFiltered(found, db, root, mode));
+            (_, _) => ArchiveCleanup.Apply(selected, db, root, mode));
+        if (res is null) return;
         SaveDb();
         RefreshRepos();
-        var where = mode == RepoMaintenance.CleanupMode.RecycleBin ? "sent to the Recycle Bin" : "moved to _filtered";
-        AddLog($"Filter cleanup: {res.Done} file(s) {where}, {res.Folders} empty tag folder(s) removed" +
-               (res.Failed > 0 ? $", {res.Failed} FAILED" : ""), res.Failed > 0 ? LogKind.Err : LogKind.Ok);
-        await _ui.ShowMessage("FILTER CLEANUP DONE",
-            $"{res.Done} file(s) {where} ({Fmt.Bytes(total)}).\n{res.Folders} empty tag folder(s) removed." +
-            (res.Failed > 0 ? $"\n{res.Failed} file(s) could not be removed (in use?)." : ""),
+        var verb = mode == RepoMaintenance.CleanupMode.RecycleBin ? "sent to the Recycle Bin" : "moved to _filtered";
+        AddLog($"{Bot}[CLEANUP] {context} :: {res.Done} item(s) {verb}, {Zipscript.Compact(res.Bytes)} freed, {res.Folders} folder(s) removed" +
+               (res.Failed > 0 ? $", {res.Failed} FAILED" : ""), res.Failed > 0 ? LogKind.Err : LogKind.Bot);
+        await _ui.ShowMessage("CLEANUP DONE",
+            $"{res.Done} item(s) {verb} ({Fmt.BytesOrZero(res.Bytes)}).\n{res.Folders} release folder(s) removed." +
+            (res.Failed > 0 ? $"\n{res.Failed} item(s) could not be removed (in use?)." : ""),
             res.Failed > 0 ? MsgKind.Warn : MsgKind.Ok);
     }
 

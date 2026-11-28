@@ -153,6 +153,12 @@ public partial class MainWindow : Window, IUiHost
 
     public Task ShowTopBoard(string text) => RetroDialog.ShowTopBoard(this, text);
 
+    public async Task<bool> ShowCleanup(CleanupViewModel vm)
+    {
+        var w = new CleanupWindow { DataContext = vm };
+        return await w.ShowDialog<bool>(this);
+    }
+
     public async Task<string?> PickFolder(string title, string? start)
     {
         IStorageFolder? startFolder = null;
