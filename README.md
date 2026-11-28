@@ -27,7 +27,7 @@ A multi-repo GitHub release downloader with metadata tracking, incremental updat
 ## What's new in v4
 
 - **Platform filters**: skip release assets you don't collect (Linux, macOS, Android, ARM builds, checksums, source archives…). Set them globally, per repo, or both, and preview them against a repo's real releases before saving. See [Platform Filters](#platform-filters).
-- **Filter cleanup**: after you change the rules, files already in your archive that now match can be sent to the Recycle Bin or moved aside.
+- **Archive cleanup**: one window that finds releases older than your release limit, files your rules now skip, and (optionally) untracked files. Ticked items go to the Recycle Bin or `_filtered`, and are dropped from the repo DB. It opens after you save filter rules, after an update finds releases past the limit, or from **TOOLS → Clean Up Archive**. See [Archive cleanup](#archive-cleanup).
 - **Dial-up handshake on startup**: a real 56k-era handshake recording plays while the AT commands scroll by in time with it: dial tone, DTMF dialing 1-800-EGG-MAN1 (1-800-344-6261), ringing, V.8 negotiation, the 2100 Hz answer tone, line probing, V.34 training and CONNECT. Switch it off, or play it on demand with *♪ DiAL NOW*, in SETUP.
 - **1:3 ratio box**: a topsite-style USER iNFO panel. Your archive is the site: every byte you race in counts as UP and earns 3 bytes of credit, and every byte pulled from GitHub (re-downloads included) counts as DN. Your class (NEWBiE → USER → ViP → ELiTE → SiTEOP → LEGEND) goes up with the size of your archive, and each finished update logs its race stats.
 - **Your own greetz**: edit the cracktro scroller in SETUP. Each line is one message; *RESTORE DEFAULT GREETZ* brings back the stock ones.
@@ -169,13 +169,9 @@ Patterns are case-insensitive globs (`*` = anything, `?` = one character). A pat
 - **TEST A FiLENAME** shows the verdict for any name as you type.
 - **LiVE PREViEW** fetches the repo's newest 100 releases (one API call) and lists every asset as GET or SKIP, with the reason.
 
-**Cleaning up what you already have**: when you save rules, the app checks your archive for files that the rules would now skip and asks what to do:
+**Custom rules for one repo**: ticking *custom rules for this repo* starts from a copy of the GLOBAL rules and switches *also apply GLOBAL rules* **off**, so the repo's rules stand on their own. Anything that was "follow GLOBAL" keeps the value GLOBAL had. Tick *also apply GLOBAL rules* again if you want both stacked.
 
-- **RECYCLE BIN** sends them to the Windows Recycle Bin, so you can undo it.
-- **MOVE TO _filtered** moves them to `owner_repo\_filtered\<tag>\`.
-- **LEAVE THEM** keeps everything as it is.
-
-Cleaned files are removed from the repo DB, and tag folders left holding only `release_notes.txt` are removed. You can run the same check any time from **TOOLS → Clean Up Filtered Files**. The `orphans` and `_filtered` folders are never scanned.
+**Cleaning up what you already have**: when you save rules, the [archive cleanup](#archive-cleanup) checks your archive against them.
 
 A release whose assets are all filtered out gets no folder. The Last Result column reports how many assets were filtered (e.g. `Up to date (140 filtered)`).
 
@@ -189,8 +185,35 @@ Some repos have hundreds of releases. **RELEASE LiMiT** in Filter Control caps h
 - **newest N** archives only the N most recent releases. N defaults to 50, and you can change it.
 - Releases are counted **newest to oldest by publish date**. Drafts don't count.
 - In a repo's own rules you can also pick **follow GLOBAL**. That lets you set a global limit and still keep everything for one repo, or the other way round.
-- Older releases already in your archive are **left alone**. They're just no longer checked.
+- Releases already in your archive that are older than the limit are offered for removal in the [archive cleanup](#archive-cleanup). This happens after you save the rules, and again whenever an update spots them.
 - A limit also saves API calls. For example, newest 50 needs 1 page instead of 6 for a 500-release repo.
+
+### Archive cleanup
+
+The archive cleanup window lists everything in your archive that no longer fits your rules:
+
+| Kind | What | Ticked by default |
+|---|---|---|
+| **OLD** | whole release folders older than the newest *N* you keep | yes |
+| **SKIP** | files your platform / pattern / source rules now skip | yes |
+| **UNTRK** | files in repo folders the repo DB doesn't know about | **no**: they could be files you put there yourself |
+
+- **Ticking items**: tick or untick a whole category, or single rows.
+- **Where they go**: choose **RECYCLE BIN** (undo-able) or **MOVE TO `owner_repo\_filtered\`**.
+- **Final check**: a confirmation shows how much will be removed. If the Recycle Bin is too small for something, Windows asks before deleting it permanently.
+- **After cleaning**: removed items are dropped from the repo DB. Release folders left holding only `release_notes.txt` / `FILE_ID.DIZ` are removed.
+
+**When it opens:**
+- After you save filter rules (all repos).
+- When an update (F5/F6) finds releases past the limit (just those repos). Auto-update only logs a reminder and never opens it.
+- Any time from **TOOLS → Clean Up Archive (All Repos)** or **Clean Up Selected Repo**, or from a repo's right-click menu.
+
+**Safety:**
+- Checking the release limit asks GitHub which releases are the newest. If GitHub returns none, or the call fails, that repo's limit isn't applied.
+- A folder only counts as an old release if the DB knows it or it holds `release_notes.txt`, so folders you made yourself are never treated as releases.
+- `_snapshots`, `orphans` and `_filtered` are never touched.
+
+![Archive cleanup](docs/cleanup_ansi.png)
 
 ### Source code archives and branch snapshots
 

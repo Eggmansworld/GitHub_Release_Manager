@@ -17,5 +17,7 @@ public interface IUiHost
     /// <summary>The F1 site rules screen. True = user agreed (go on to the NFO).</summary>
     Task<bool> ShowRules();
     Task ShowTopBoard(string text);
+    /// <summary>Archive cleanup dialog. True = user chose CLEAN UP.</summary>
+    Task<bool> ShowCleanup(CleanupViewModel vm);
     void ScrollLogToEnd();
 }

@@ -59,8 +59,8 @@ public sealed partial class FilterEditorViewModel : ObservableObject
     [ObservableProperty, NotifyPropertyChangedFor(nameof(IsRepoScope), nameof(ScopeTitle), nameof(EditorEnabled))]
     private FilterScope? _selectedScope;
 
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(EditorEnabled))] private bool _hasCustomRule;
-    [ObservableProperty] private bool _useGlobal = true;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(EditorEnabled), nameof(CanFollowGlobal), nameof(SourceThreeState))] private bool _hasCustomRule;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(CanFollowGlobal), nameof(SourceThreeState))] private bool _useGlobal = true;
     [ObservableProperty] private string _excludePatternsText = "";
     [ObservableProperty] private string _includePatternsText = "";
     [ObservableProperty] private string _testFileName = "lichii-linux-x86_64.AppImage";
@@ -82,7 +82,12 @@ public sealed partial class FilterEditorViewModel : ObservableObject
     public const int DefaultCustomLimit = 50;
     public bool LimitCountEnabled => LimitCustom;
 
+    /// <summary>"follow GLOBAL" only means something while GLOBAL rules apply to this repo.</summary>
+    public bool CanFollowGlobal => IsRepoScope && (!HasCustomRule || UseGlobal);
+    public bool SourceThreeState => CanFollowGlobal;
+
     public bool IsRepoScope => SelectedScope is { IsGlobal: false };
+    partial void OnSelectedScopeChanged(FilterScope? value) { OnPropertyChanged(nameof(CanFollowGlobal)); OnPropertyChanged(nameof(SourceThreeState)); }
     public bool EditorEnabled => SelectedScope is { IsGlobal: true } || HasCustomRule;
     public string ScopeTitle => SelectedScope is null ? "" : SelectedScope.IsGlobal ? "GLOBAL RULES (apply to every repo)" : $"REPO RULES :: {SelectedScope.Key}";
 
@@ -191,16 +196,62 @@ public sealed partial class FilterEditorViewModel : ObservableObject
     private static List<string> Lines(string text) =>
         text.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).Distinct().ToList();
 
-    partial void OnHasCustomRuleChanged(bool value) => OnEdited();
-    partial void OnUseGlobalChanged(bool value) => OnEdited();
+    partial void OnHasCustomRuleChanged(bool value)
+    {
+        // Starting custom rules = this repo's own rules, starting from a copy of GLOBAL, with GLOBAL off.
+        // Tick "also apply GLOBAL" again to stack both instead.
+        if (value && !_loading && IsRepoScope)
+        {
+            var g = _work.Global;
+            _loading = true;
+            try
+            {
+                foreach (var p in Platforms) p.Excluded = g.ExcludePlatforms.Contains(p.Tag.Id, StringComparer.OrdinalIgnoreCase);
+                ExcludePatternsText = string.Join(Environment.NewLine, g.ExcludePatterns);
+                IncludePatternsText = string.Join(Environment.NewLine, g.IncludePatterns);
+            }
+            finally { _loading = false; }
+            UseGlobal = false;
+        }
+        OnEdited();
+    }
+
+    partial void OnUseGlobalChanged(bool value)
+    {
+        if (!value && !_loading) PinInheritedValues();
+        OnEdited();
+    }
+
+    /// <summary>
+    /// When GLOBAL stops applying, settings that were "follow GLOBAL" take the value GLOBAL had,
+    /// so nothing silently changes for the repo.
+    /// </summary>
+    private void PinInheritedValues()
+    {
+        var g = _work.Global;
+        _loading = true;
+        try
+        {
+            SourceZip ??= g.SourceZip == true;
+            SourceTarGz ??= g.SourceTarGz == true;
+            if (LimitFollow)
+            {
+                LimitFollow = false;
+                if (g.ReleaseLimit is > 0) { LimitCount = g.ReleaseLimit.Value; LimitCustom = true; LimitAll = false; }
+                else { LimitAll = true; LimitCustom = false; }
+            }
+        }
+        finally { _loading = false; }
+    }
     partial void OnExcludePatternsTextChanged(string value) => OnEdited();
     partial void OnIncludePatternsTextChanged(string value) => OnEdited();
     partial void OnSourceZipChanged(bool? value) => OnEdited();
     partial void OnSourceTarGzChanged(bool? value) => OnEdited();
     partial void OnSnapshotChanged(bool value) => OnEdited();
-    partial void OnLimitFollowChanged(bool value) { if (value) OnEdited(); }
-    partial void OnLimitAllChanged(bool value) { if (value) OnEdited(); }
-    partial void OnLimitCustomChanged(bool value) { if (value) OnEdited(); }
+    // the three limit choices are exclusive even when set from code (not just via the radio group)
+    partial void OnLimitFollowChanged(bool value) { if (value) { LimitAll = false; LimitCustom = false; OnEdited(); } }
+    partial void OnLimitAllChanged(bool value) { if (value) { LimitFollow = false; LimitCustom = false; OnEdited(); } }
+    partial void OnLimitCustomChanged(bool value) { if (value) { LimitFollow = false; LimitAll = false; OnEdited(); } }
     partial void OnLimitCountChanged(decimal value) => OnEdited();
 
     private int ClampLimit() => (int)Math.Clamp(LimitCount, 1, 100000);

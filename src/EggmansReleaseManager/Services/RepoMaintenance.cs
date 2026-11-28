@@ -190,6 +190,25 @@ public static class RepoMaintenance
         return result;
     }
 
+    /// <summary>Folder names under a repo folder that are never releases.</summary>
+    public static bool IsReservedName(string top) =>
+        IsReservedFolder(top) || top.Equals(Archives.SnapshotsFolder, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Deletes a release folder that holds nothing but release notes / FILE_ID.DIZ / snapshot info. True if removed.</summary>
+    public static bool RemoveIfOnlyNotes(string dir)
+    {
+        try
+        {
+            if (!Directory.Exists(dir)) return false;
+            var left = Directory.EnumerateFileSystemEntries(dir).ToList();
+            if (!left.All(e => File.Exists(e) && NonAssetFiles.Contains(Path.GetFileName(e), StringComparer.OrdinalIgnoreCase))) return false;
+            foreach (var e in left) File.Delete(e);   // regenerated from GitHub anyway
+            Directory.Delete(dir);
+            return true;
+        }
+        catch { return false; }
+    }
+
     private static bool IsReservedFolder(string top) =>
         top.Equals("orphans", StringComparison.OrdinalIgnoreCase) || top.Equals(FilteredFolder, StringComparison.OrdinalIgnoreCase);
 
